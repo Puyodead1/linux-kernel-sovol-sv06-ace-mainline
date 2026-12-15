@@ -1,0 +1,28 @@
+From: SV06 mainline <sv06@localhost>
+Subject: [PATCH] spi: spidev: accept the Rockchip BSP "rockchip,spidev" compatible
+
+Local only, not for upstream (upstream wants a real device compatible).
+The SV06 ACE device tree, like the vendor one, exposes SPI1 to userspace
+for Klipper's host MCU with compatible "rockchip,spidev".
+
+---
+diff --git a/drivers/spi/spidev.c b/drivers/spi/spidev.c
+index 15d2aaeb0..41b8f12b6 100644
+--- a/drivers/spi/spidev.c
++++ b/drivers/spi/spidev.c
+@@ -700,6 +700,7 @@ static const struct spi_device_id spidev_spi_ids[] = {
+ 	{ .name = /* semtech */ "sx1301" },
+ 	{ .name = /* silabs */ "em3581" },
+ 	{ .name = /* silabs */ "si3210" },
++	{ .name = /* rockchip */ "spidev" },
+ 	{},
+ };
+ MODULE_DEVICE_TABLE(spi, spidev_spi_ids);
+@@ -729,6 +730,7 @@ static const struct of_device_id spidev_dt_ids[] = {
+ 	{ .compatible = "lwn,bk4-spi", .data = &spidev_of_check },
+ 	{ .compatible = "menlo,m53cpld", .data = &spidev_of_check },
+ 	{ .compatible = "micron,spi-authenta", .data = &spidev_of_check },
++	{ .compatible = "rockchip,spidev", .data = &spidev_of_check },
+ 	{ .compatible = "rohm,bh2228fv", .data = &spidev_of_check },
+ 	{ .compatible = "rohm,dh2228fv", .data = &spidev_of_check },
+ 	{ .compatible = "semtech,sx1301", .data = &spidev_of_check },

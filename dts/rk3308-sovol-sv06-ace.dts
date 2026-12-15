@@ -1,0 +1,516 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Sovol SV06 ACE host board (Makerbase-built, Rockchip RK3308B-S, 512 MB).
+ *
+ * Written for mainline Linux from the vendor 5.10 BSP device tree shipped in
+ * Sovol firmware KLP_IMG V002.4 (2024-10-16). Board layout is derived from the
+ * Radxa ROCK Pi S (the vendor tree still names the LEDs "rockpis:").
+ *
+ * First-boot status: untested on hardware. Deliberately conservative:
+ *  - no cpu-supply / cpufreq (mainline lacks the RK3308B-S OPPs and tsadc)
+ *  - eMMC limited to high-speed (no HS200)
+ *  - SPI1 (vendor spidev) and the ADC keys left disabled
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+#include "rk3308.dtsi"
+
+/ {
+	model = "Sovol SV06 ACE";
+	compatible = "sovol,sv06-ace", "rockchip,rk3308";
+
+	aliases {
+		mmc0 = &emmc;
+		mmc1 = &sdmmc;
+		/* Keep vendor numbering: serial1 (ttyS1) is the link to the main MCU. */
+		serial0 = &uart0;
+		serial1 = &uart1;
+		serial3 = &uart3;
+	};
+
+	chosen {
+		/* Vendor console was ttyFIQ0 on UART3 (m1 pins) at 1.5 Mbaud. */
+		stdout-path = "serial3:1500000n8";
+		/*
+		 * Bring-up: fbcon rotated (panel is mounted 180 degrees), every message on the
+		 * LCD and the DEBUG header (UART3, RX3/TX3), systemd unit status shown,
+		 * root shell on tty9 for a USB keyboard.
+		 * Optional without a serial adapter: add init=/usr/local/sbin/sv06-bootlog
+		 * (mainline/sv06-bootlog.sh) to save dmesg to the rootfs every 5 s.
+		 * Drop the debug options once the board boots cleanly.
+		 * The serial console comes last, so it is /dev/console: systemd status
+		 * and the emergency shell appear on the DEBUG header.
+		 */
+		bootargs = "earlycon console=tty0 console=ttyS3,1500000n8 root=PARTUUID=614e0000-0000-4b53-8000-1d28000054a9 rootfstype=ext4 rw rootwait fbcon=rotate:2 ignore_loglevel log_buf_len=4M systemd.show_status=1 systemd.log_target=kmsg systemd.debug_shell";
+	};
+
+	backlight: backlight {
+		compatible = "pwm-backlight";
+		pwms = <&pwm1 0 25000 0>;
+		/* Vendor used a linear 0..255 table, default 200. */
+		brightness-levels = <0 255>;
+		num-interpolated-steps = <255>;
+		default-brightness-level = <200>;
+	};
+
+	display_subsystem: display-subsystem {
+		compatible = "rockchip,display-subsystem";
+		ports = <&vop_out>;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+		pinctrl-names = "default";
+		pinctrl-0 = <&green_led>, <&heartbeat_led>;
+
+		green-led {
+			color = <LED_COLOR_ID_GREEN>;
+			default-state = "on";
+			function = LED_FUNCTION_POWER;
+			gpios = <&gpio0 RK_PA6 GPIO_ACTIVE_HIGH>;
+			linux,default-trigger = "default-on";
+		};
+
+		blue-led {
+			color = <LED_COLOR_ID_BLUE>;
+			default-state = "on";
+			function = LED_FUNCTION_HEARTBEAT;
+			gpios = <&gpio0 RK_PA5 GPIO_ACTIVE_HIGH>;
+			linux,default-trigger = "heartbeat";
+		};
+	};
+
+	/* 480x272 RGB888 parallel panel; timings are the vendor's native "timing3". */
+	panel {
+		compatible = "panel-dpi";
+		backlight = <&backlight>;
+		/*
+		 * The vendor tree lists enable-gpios = GPIO1_A3, but that pin is LCD data
+		 * (it is in the vendor's own lcdc-ctl group), so it is left out here.
+		 */
+		power-supply = <&vcc_io>;
+		/* Typical 4.3" 480x272 active area. */
+		width-mm = <95>;
+		height-mm = <54>;
+
+		panel-timing {
+			clock-frequency = <9000000>;
+			hactive = <480>;
+			vactive = <272>;
+			hback-porch = <43>;
+			hfront-porch = <8>;
+			hsync-len = <4>;
+			vback-porch = <12>;
+			vfront-porch = <8>;
+			vsync-len = <4>;
+			hsync-active = <1>;
+			vsync-active = <1>;
+			de-active = <1>;
+			pixelclk-active = <1>;
+		};
+
+		port {
+			panel_in_vop: endpoint {
+				remote-endpoint = <&vop_out_panel>;
+			};
+		};
+	};
+
+	sdio_pwrseq: sdio-pwrseq {
+		compatible = "mmc-pwrseq-simple";
+		pinctrl-names = "default";
+		pinctrl-0 = <&wifi_enable_h>;
+		reset-gpios = <&gpio0 RK_PA2 GPIO_ACTIVE_LOW>;
+	};
+
+	vcc5v0_sys: regulator-vcc5v0-sys {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc5v0_sys";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+	};
+
+	vcc_io: regulator-vcc-io {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_io";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		vin-supply = <&vcc5v0_sys>;
+	};
+
+	vcc_1v8: regulator-vcc-1v8 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_1v8";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		vin-supply = <&vcc_io>;
+	};
+
+	vcc_ddr: regulator-vcc-ddr {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_ddr";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <1500000>;
+		regulator-max-microvolt = <1500000>;
+		vin-supply = <&vcc5v0_sys>;
+	};
+
+	vcc5v0_host: regulator-vcc5v0-host {
+		compatible = "regulator-fixed";
+		enable-active-high;
+		gpio = <&gpio0 RK_PC5 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&usb_drv>;
+		regulator-name = "vbus_host";
+		/* Feeds the toolhead MCU and camera; never let it switch off. */
+		regulator-always-on;
+		vin-supply = <&vcc5v0_sys>;
+	};
+
+	/* Same PWM regulator as the ROCK Pi S: pwm0, 5 us, inverted. */
+	vdd_core: regulator-vdd-core {
+		compatible = "pwm-regulator";
+		pwms = <&pwm0 0 5000 1>;
+		pwm-supply = <&vcc5v0_sys>;
+		regulator-name = "vdd_core";
+		regulator-min-microvolt = <827000>;
+		regulator-max-microvolt = <1340000>;
+		regulator-settling-time-up-us = <250>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	vdd_log: regulator-vdd-log {
+		compatible = "regulator-fixed";
+		regulator-name = "vdd_log";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <1050000>;
+		regulator-max-microvolt = <1050000>;
+		vin-supply = <&vcc5v0_sys>;
+	};
+
+	/*
+	 * Thermal sensor. Not in mainline rk3308.dtsi; values from the vendor tree.
+	 * "rockchip,rk3308bs-tsadc" needs mainline/patches/kernel/0001.
+	 */
+	tsadc: tsadc@ff1f0000 {
+		compatible = "rockchip,rk3308bs-tsadc";
+		reg = <0x0 0xff1f0000 0x0 0x100>;
+		interrupts = <GIC_SPI 38 IRQ_TYPE_LEVEL_HIGH>;
+		assigned-clocks = <&cru SCLK_TSADC>;
+		assigned-clock-rates = <50000>;
+		clocks = <&cru SCLK_TSADC>, <&cru PCLK_TSADC>;
+		clock-names = "tsadc", "apb_pclk";
+		resets = <&cru SRST_TSADC>;
+		reset-names = "tsadc-apb";
+		/* Hardware shutdown via the CRU, so the OTP pin stays a plain GPIO. */
+		pinctrl-names = "init", "default", "sleep";
+		pinctrl-0 = <&tsadc_otp_pin>;
+		pinctrl-1 = <&tsadc_otp_pin>;
+		pinctrl-2 = <&tsadc_otp_pin>;
+		rockchip,hw-tshut-temp = <120000>;
+		rockchip,hw-tshut-mode = <0>;
+		rockchip,hw-tshut-polarity = <1>;
+		#thermal-sensor-cells = <1>;
+	};
+
+	thermal-zones {
+		/* The only zone, so it is thermal_zone0 (what Klipper's host sensor reads). */
+		soc-thermal {
+			polling-delay-passive = <1000>;
+			polling-delay = <1000>;
+			thermal-sensors = <&tsadc 0>;
+
+			trips {
+				soc-crit {
+					temperature = <115000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+		};
+	};
+
+	/*
+	 * RK3308 VOP. The vendor BSP calls it "rockchip,rk3308-vop" (VOP v2.7):
+	 * register layout is identical to PX30 VOP-lit for every register mainline
+	 * uses, so bind the PX30 data until an rk3308 entry is upstream.
+	 * No IOMMU on this VOP: buffers come from CMA.
+	 */
+	vop: vop@ff2e0000 {
+		compatible = "rockchip,px30-vop-lit";
+		reg = <0x0 0xff2e0000 0x0 0x200>;
+		interrupts = <GIC_SPI 46 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru ACLK_VOP>, <&cru DCLK_VOP>, <&cru HCLK_VOP>;
+		clock-names = "aclk_vop", "dclk_vop", "hclk_vop";
+		resets = <&cru SRST_VOP_A>, <&cru SRST_VOP_H>, <&cru SRST_VOP_D>;
+		reset-names = "axi", "ahb", "dclk";
+		pinctrl-names = "default";
+		pinctrl-0 = <&lcdc_ctl &lcdc_rgb888_m0>;
+
+		vop_out: port {
+			vop_out_panel: endpoint {
+				remote-endpoint = <&panel_in_vop>;
+			};
+		};
+	};
+};
+
+&emmc {
+	bus-width = <8>;
+	cap-mmc-highspeed;
+	no-sd;
+	no-sdio;
+	non-removable;
+	disable-wp;
+	pinctrl-names = "default";
+	pinctrl-0 = <&emmc_clk &emmc_cmd &emmc_pwren &emmc_bus8>;
+	vmmc-supply = <&vcc_io>;
+	vqmmc-supply = <&vcc_1v8>;
+	status = "okay";
+};
+
+&gpio0 {
+	/* Panel reset (vendor: GPIO0_C4 active low); panel-dpi has no reset, so hold it released. */
+	panel-reset-hog {
+		gpio-hog;
+		gpios = <RK_PC4 GPIO_ACTIVE_LOW>;
+		output-low;
+		line-name = "panel-reset";
+	};
+};
+
+&i2c3 {
+	clock-frequency = <100000>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c3m0_xfer>;
+	status = "okay";
+
+	touchscreen@5d {
+		compatible = "goodix,gt911";
+		reg = <0x5d>;
+		interrupt-parent = <&gpio0>;
+		interrupts = <RK_PB0 IRQ_TYPE_EDGE_RISING>;
+		irq-gpios = <&gpio0 RK_PB0 GPIO_ACTIVE_HIGH>;
+		/*
+		 * The vendor tree says ACTIVE_LOW for its own driver; mainline goodix drives
+		 * reset 0 (assert) then 1 (release) and expects ACTIVE_HIGH, otherwise the
+		 * chip stays in reset and nothing answers on the bus.
+		 */
+		reset-gpios = <&gpio0 RK_PA7 GPIO_ACTIVE_HIGH>;
+		AVDD28-supply = <&vcc_io>;
+		VDDIO-supply = <&vcc_io>;
+		/*
+		 * The vendor driver pushed its own config blob into the chip; mainline
+		 * reads the resolution from the GT911. Add touchscreen-size-* /
+		 * touchscreen-inverted-* / touchscreen-swapped-x-y here if needed.
+		 */
+	};
+};
+
+&io_domains {
+	vccio0-supply = <&vcc_io>;
+	vccio1-supply = <&vcc_io>;
+	vccio2-supply = <&vcc_io>;
+	vccio3-supply = <&vcc_1v8>;
+	vccio4-supply = <&vcc_io>;
+	vccio5-supply = <&vcc_io>;
+	status = "okay";
+};
+
+&pinctrl {
+	lcdc {
+		lcdc_ctl: lcdc-ctl {
+			rockchip,pins =
+				<1 RK_PA0 1 &pcfg_pull_none_4ma>,
+				<1 RK_PA1 1 &pcfg_pull_none_4ma>,
+				<1 RK_PA2 1 &pcfg_pull_none_4ma>,
+				<1 RK_PA3 1 &pcfg_pull_none_4ma>,
+				<1 RK_PA4 1 &pcfg_pull_none_4ma>,
+				<1 RK_PA5 1 &pcfg_pull_none_4ma>,
+				<1 RK_PA6 1 &pcfg_pull_none_4ma>,
+				<1 RK_PA7 1 &pcfg_pull_none_4ma>,
+				<1 RK_PB0 1 &pcfg_pull_none_4ma>,
+				<1 RK_PB1 1 &pcfg_pull_none_4ma>,
+				<1 RK_PB2 1 &pcfg_pull_none_4ma>,
+				<1 RK_PB3 1 &pcfg_pull_none_4ma>,
+				<1 RK_PB4 1 &pcfg_pull_none_4ma>,
+				<1 RK_PB5 1 &pcfg_pull_none_4ma>,
+				<1 RK_PB6 1 &pcfg_pull_none_4ma>,
+				<1 RK_PB7 1 &pcfg_pull_none_4ma>,
+				<1 RK_PC0 1 &pcfg_pull_none_4ma>,
+				<1 RK_PC1 1 &pcfg_pull_none_4ma>,
+				<1 RK_PC2 1 &pcfg_pull_none_4ma>,
+				<1 RK_PC3 1 &pcfg_pull_none_4ma>,
+				<1 RK_PC4 1 &pcfg_pull_none_4ma>,
+				<1 RK_PC5 1 &pcfg_pull_none_4ma>;
+		};
+
+		lcdc_rgb888_m0: lcdc-rgb888-m0 {
+			rockchip,pins =
+				<1 RK_PC6 6 &pcfg_pull_none_4ma>,
+				<1 RK_PC7 6 &pcfg_pull_none_4ma>,
+				<2 RK_PB1 3 &pcfg_pull_none_4ma>,
+				<2 RK_PB2 3 &pcfg_pull_none_4ma>,
+				<2 RK_PB7 3 &pcfg_pull_none_4ma>,
+				<2 RK_PC0 3 &pcfg_pull_none_4ma>;
+		};
+	};
+
+	leds {
+		green_led: green-led {
+			rockchip,pins = <0 RK_PA6 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		heartbeat_led: heartbeat-led {
+			rockchip,pins = <0 RK_PA5 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+
+	sdio-pwrseq {
+		wifi_enable_h: wifi-enable-h {
+			rockchip,pins = <0 RK_PA2 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		wifi_host_wake: wifi-host-wake {
+			rockchip,pins = <0 RK_PA0 RK_FUNC_GPIO &pcfg_pull_down>;
+		};
+	};
+
+	spi1 {
+		spi1_cs0_gpio: spi1-cs0-gpio {
+			rockchip,pins = <2 RK_PB5 RK_FUNC_GPIO &pcfg_pull_up>;
+		};
+	};
+
+	usb {
+		usb_drv: usb-drv {
+			rockchip,pins = <0 RK_PC5 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+};
+
+&pwm0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwm0_pin_pull_down>;
+	status = "okay";
+};
+
+&pwm1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwm1_pin>;
+	status = "okay";
+};
+
+/*
+ * /dev/spidev1.0 for Klipper's host MCU ("rpi"); without it Klipper shuts
+ * down with "Unable to open spi device". m1 pins as in the vendor tree; the
+ * m1 hardware CS (GPIO2_B1) is an LCD data pin, so CS is GPIO2_B5.
+ * "rockchip,spidev" needs mainline/patches/kernel/0005.
+ */
+&spi1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi1m1_clk &spi1m1_miso &spi1m1_mosi &spi1_cs0_gpio>;
+	cs-gpios = <&gpio2 RK_PB5 GPIO_ACTIVE_LOW>;
+	status = "okay";
+
+	spidev@0 {
+		compatible = "rockchip,spidev";
+		reg = <0>;
+		spi-max-frequency = <5000000>;
+	};
+};
+
+/* RTL8189FS SDIO Wi-Fi sits on the SD-card controller on this board. */
+&sdmmc {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	bus-width = <4>;
+	cap-sd-highspeed;
+	cap-sdio-irq;
+	keep-power-in-suspend;
+	max-frequency = <50000000>;
+	mmc-pwrseq = <&sdio_pwrseq>;
+	no-mmc;
+	no-sd;
+	non-removable;
+	pinctrl-names = "default";
+	pinctrl-0 = <&sdmmc_clk &sdmmc_cmd &sdmmc_bus4 &sdmmc_pwren>;
+	/*
+	 * From the vendor tree. CMD53 also needs GRF uart2 auto switching
+	 * off (kernel patch 0004), or D2/D3 go to UART2 and data reads 0xff.
+	 */
+	rockchip,default-sample-phase = <90>;
+	vmmc-supply = <&vcc_io>;
+	vqmmc-supply = <&vcc_io>;
+	status = "okay";
+
+	wifi@1 {
+		reg = <1>;
+		interrupt-parent = <&gpio0>;
+		interrupts = <RK_PA0 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "host-wake";
+		pinctrl-names = "default";
+		pinctrl-0 = <&wifi_host_wake>;
+	};
+};
+
+&u2phy {
+	status = "okay";
+};
+
+&u2phy_host {
+	phy-supply = <&vcc5v0_host>;
+	status = "okay";
+};
+
+&u2phy_otg {
+	status = "okay";
+};
+
+/* UART0 and UART1 are both enabled by the vendor tree; UART1 (ttyS1) talks to the main MCU. */
+&uart0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart0_xfer>;
+	status = "okay";
+};
+
+&uart1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart1_xfer>;
+	status = "okay";
+};
+
+&uart3 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart3m1_xfer>;
+	status = "okay";
+};
+
+&usb_host_ehci {
+	status = "okay";
+};
+
+&usb_host_ohci {
+	status = "okay";
+};
+
+&usb20_otg {
+	dr_mode = "otg";
+	status = "okay";
+};
+
+&wdt {
+	status = "okay";
+};

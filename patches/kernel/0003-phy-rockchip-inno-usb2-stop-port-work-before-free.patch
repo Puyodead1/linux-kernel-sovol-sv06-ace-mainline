@@ -1,0 +1,78 @@
+From: SV06 mainline <sv06@localhost>
+Subject: [PATCH] phy: rockchip: inno-usb2: stop port work before devres frees it
+
+rockchip_usb2phy_otg_port_init() ends with an initial extcon sync, which
+calls rockchip_otg_event() and queues otg_sm_work. The ports are embedded
+in the devm_kzalloc'd rphy, and nothing cancels the work when probe fails
+or defers afterwards, so devres frees rphy with the timer still armed.
+The slab is reused and the timer wheel later walks into the new object
+(seen on RK3308B-S as an expire_timers WARN followed by a write to
+rodata, once the slot was reused for a led_classdev).
+
+DEBUG_OBJECTS_FREE reports it as:
+  ODEBUG: free active (active state 0) object type: timer_list
+          hint: rockchip_usb2phy_otg_sm_work
+  ... kfree <- devres_release_all <- really_probe
+
+Register devm actions right after INIT_DELAYED_WORK so the works are
+disabled before rphy is freed, on probe failure and on unbind.
+
+---
+diff --git a/drivers/phy/rockchip/phy-rockchip-inno-usb2.c b/drivers/phy/rockchip/phy-rockchip-inno-usb2.c
+index 848c07ccb..4231de925 100644
+--- a/drivers/phy/rockchip/phy-rockchip-inno-usb2.c
++++ b/drivers/phy/rockchip/phy-rockchip-inno-usb2.c
+@@ -1254,6 +1254,25 @@ static int rockchip_usb2phy_port_irq_init(struct rockchip_usb2phy *rphy,
+ 	return 0;
+ }
+ 
++static void rockchip_usb2phy_otg_cancel_work(void *data)
++{
++	struct rockchip_usb2phy_port *rport = data;
++
++	/*
++	 * otg_sm_work and chg_work requeue each other, so disable rather
++	 * than cancel: neither can be queued again once this has run.
++	 */
++	disable_delayed_work_sync(&rport->otg_sm_work);
++	disable_delayed_work_sync(&rport->chg_work);
++}
++
++static void rockchip_usb2phy_host_cancel_work(void *data)
++{
++	struct rockchip_usb2phy_port *rport = data;
++
++	disable_delayed_work_sync(&rport->sm_work);
++}
++
+ static int rockchip_usb2phy_host_port_init(struct rockchip_usb2phy *rphy,
+ 					   struct rockchip_usb2phy_port *rport,
+ 					   struct device_node *child_np)
+@@ -1266,6 +1285,10 @@ static int rockchip_usb2phy_host_port_init(struct rockchip_usb2phy *rphy,
+ 
+ 	mutex_init(&rport->mutex);
+ 	INIT_DELAYED_WORK(&rport->sm_work, rockchip_usb2phy_sm_work);
++	ret = devm_add_action_or_reset(rphy->dev,
++				       rockchip_usb2phy_host_cancel_work, rport);
++	if (ret)
++		return ret;
+ 
+ 	ret = rockchip_usb2phy_port_irq_init(rphy, rport, child_np);
+ 	if (ret) {
+@@ -1317,6 +1340,16 @@ static int rockchip_usb2phy_otg_port_init(struct rockchip_usb2phy *rphy,
+ 
+ 	INIT_DELAYED_WORK(&rport->chg_work, rockchip_chg_detect_work);
+ 	INIT_DELAYED_WORK(&rport->otg_sm_work, rockchip_usb2phy_otg_sm_work);
++	/*
++	 * The initial extcon sync below queues otg_sm_work through
++	 * rockchip_otg_event(). rport lives in the devm-allocated rphy, so
++	 * the work must be stopped before devres frees it on a failed or
++	 * deferred probe, or the pending timer is left on a freed object.
++	 */
++	ret = devm_add_action_or_reset(rphy->dev,
++				       rockchip_usb2phy_otg_cancel_work, rport);
++	if (ret)
++		goto out;
+ 
+ 	ret = rockchip_usb2phy_port_irq_init(rphy, rport, child_np);
+ 	if (ret) {

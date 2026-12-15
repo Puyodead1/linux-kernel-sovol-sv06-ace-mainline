@@ -1,0 +1,17 @@
+diff --git a/drivers/gpio/gpio-rockchip.c b/drivers/gpio/gpio-rockchip.c
+index 714604c11..175591373 100644
+--- a/drivers/gpio/gpio-rockchip.c
++++ b/drivers/gpio/gpio-rockchip.c
+@@ -587,7 +587,11 @@ static int rockchip_gpiolib_register(struct rockchip_pin_bank *bank)
+ 	bank->gpio_chip = rockchip_gpiolib_chip;
+ 
+ 	gc = &bank->gpio_chip;
+-	gc->base = -1;
++	/*
++	 * SV06 ACE: keep the vendor numbering (bank * 32 + pin) so legacy
++	 * /sys/class/gpio users such as the stock UI (gpio67) keep working.
++	 */
++	gc->base = bank->bank_num * 32;
+ 	gc->ngpio = bank->nr_pins;
+ 	gc->label = bank->name;
+ 	gc->parent = bank->dev;

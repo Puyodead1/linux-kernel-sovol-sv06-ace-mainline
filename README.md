@@ -1,0 +1,87 @@
+# Mainline Linux for the SV06 ACE
+
+Board: Makerbase-built Rockchip **RK3308B-S**, 512 MB, eMMC, 480×272 RGB panel, GT911 touch,
+RTL8189FS SDIO Wi-Fi. Stock firmware runs Rockchip BSP 5.10.160; Sovol refused the kernel source.
+Everything here is built from mainline plus the device tree shipped in the factory image.
+
+| File | What |
+|---|---|
+| `dts/rk3308-sovol-sv06-ace.dts` | Board device tree (derived from the vendor DT, laid out like `rk3308-rock-pi-s.dts`) |
+| `sv06-ace.config` | Config fragment on top of arm64 `defconfig` (other SoC families off) |
+| `build.sh` | Builds kernel, DTB, modules in WSL → `~/sv06-build/` |
+| `build-wifi.sh` | Builds the out-of-tree RTL8189FS driver against that kernel |
+| `mkbootimg_rk.py` | Packs a boot image the vendor U-Boot accepts (`--selftest` rebuilds the factory one byte for byte) |
+| `patches/kernel/` | Kernel patches, applied by `build.sh` (skipped if already applied) |
+| `debug.config` | Extra debug options, merged only with `SV06_DEBUG=1` |
+| `tools/regdump.py` | Read-only GRF/CRU register dump, for diffing stock against mainline |
+
+## Status
+
+Tested on **v7.4-rc7**, booted from the recovery partition:
+
+- **Works:**
+  - Display: `/dev/fb0`. The DT binds `rockchip,px30-vop-lit`, whose registers match the RK3308 VOP for
+    everything mainline touches.
+  - Touch: GT911. Mainline needs reset `GPIO_ACTIVE_HIGH`; the vendor's ACTIVE_LOW holds the chip in reset.
+  - Thermal: patch 0001 adds an RK3308B-S tsadc table.
+  - Legacy sysfs `gpio67`, which the stock UI uses. Patch 0002 gives each GPIO bank a fixed base.
+  - USB, eMMC, and Klipper's MCU link.
+- **Fixed:** the intermittent early-boot crash (WARN in `expire_timers`, then a write to rodata). It hit
+  about half of boots on both 7.3.9 and 7.4. Cause: the inno-usb2 PHY freed its OTG work with the timer
+  still armed after a failed probe. Patch 0003 fixes it; verified with `DEBUG_OBJECTS_FREE` over several
+  boots.
+- **Broken:**
+  - RTL8189FS Wi-Fi: the card enumerates and CMD52 works, but every CMD53 reads `0xffffffff`.
+  - The stock `mksclient` segfaults shortly after its WebSocket connects.
+- **Limits:**
+  - No CPU frequency scaling (no RK3308B-S OPP table).
+  - eMMC runs in high-speed mode only.
+  - The kernel is about 11.7 MB: it fits recovery (20 MB) but not boot (8 MB).
+
+## Building (WSL)
+
+```
+sh mainline/build.sh          # ~/linux-mainline by default
+sh mainline/build-wifi.sh
+python3 mainline/mkbootimg_rk.py --kernel ~/sv06-build/Image.lz4 \
+    --dtb ~/sv06-build/rk3308-sovol-sv06-ace.dtb --max-size 20971520 -o ~/sv06-build/recovery-mainline.img
+```
+
+Vendor U-Boot details the packer reproduces: Android header v0 (page 2048, no ramdisk, empty cmdline:
+bootargs come from the DTB's `/chosen`), kernel as an **LZ4 frame** (the kernel's own `Image.lz4` is
+the legacy format and won't load), DTB inside a Rockchip `RSCE` resource with per-entry SHA-1, header
+id = SHA-1 over kernel/ramdisk/second and their sizes.
+
+## Testing without risking the stock boot
+
+Rockchip U-Boot boots the **recovery** partition (20 MB) instead of **boot** when the OS reboots with
+`reboot recovery`. That request is a value in a SoC register (GRF +0x500 = `0x5242c303`) which U-Boot
+clears after reading and which a power cycle wipes. So:
+
+- the mainline image goes into **recovery**; **boot** (stock 5.10) is never touched;
+- `sudo systemctl reboot recovery` boots mainline **once**;
+- if it hangs or misbehaves, **power-cycle**: the printer comes back up on stock. A plain reboot from
+  mainline also returns to stock.
+
+The factory recovery partition only holds Rockchip's updater; a copy is also in the factory image
+(`factory-image/parts/recovery.img`). Back it up anyway.
+
+On the printer, under stock firmware:
+
+```
+# 1. back up the recovery partition
+sudo dd if=/dev/disk/by-partlabel/recovery of=~/recovery-stock.img bs=1M
+# 2. install the mainline modules + Wi-Fi driver (separate directory, stock 5.10 is unaffected)
+sudo tar -C /lib/modules -xzf ~/sv06-mainline-modules.tar.gz
+# 3. write the mainline image into recovery and boot it once
+sudo dd if=~/recovery-mainline.img of=/dev/disk/by-partlabel/recovery bs=1M conv=fsync
+sudo systemctl reboot recovery
+```
+
+What to look for: kernel messages on the LCD (`console=tty0`), then the stock UI if `/dev/fb0` works.
+If Wi-Fi comes up, SSH in and grab `dmesg` (`sudo dmesg > ~/mainline-dmesg.txt`), then
+`sudo reboot` to return to stock.
+
+To undo: `sudo dd if=~/recovery-stock.img of=/dev/disk/by-partlabel/recovery bs=1M conv=fsync`.
+
+A serial console is on UART3 (m1 pins) at 1,500,000 baud if you ever want one; it isn't needed for this test.

@@ -1,0 +1,51 @@
+From: SV06 mainline <sv06@localhost>
+Subject: [PATCH] soc: rockchip: grf: disable RK3308 uart2 auto switching
+
+RK3308 can hand the SDMMC D2/D3 pads to UART2 m1 whenever the SD card
+detect says no card is present (GRF_SOC_CON13 bit 12). Boards with an
+SDIO device on the SDMMC controller have no card detect, so with the bit
+left set the CMD line and D0 work but 4-bit data transfers read back
+0xffffffff and writes time out. Seen with an RTL8189FS on an RK3308B-S:
+CMD52 works, every CMD53 fails, firmware download fails.
+
+The Rockchip BSP clears this bit at boot; do the same, like the jtag
+switching defaults of the other SoCs.
+
+---
+diff --git a/drivers/soc/rockchip/grf.c b/drivers/soc/rockchip/grf.c
+index b459607c1..f3d1fe3ef 100644
+--- a/drivers/soc/rockchip/grf.c
++++ b/drivers/soc/rockchip/grf.c
+@@ -76,6 +76,22 @@ static const struct rockchip_grf_info rk3288_grf __initconst = {
+ 	.num_values = ARRAY_SIZE(rk3288_defaults),
+ };
+ 
++#define RK3308_GRF_SOC_CON13		0x608
++
++static const struct rockchip_grf_value rk3308_defaults[] __initconst = {
++	/*
++	 * With auto switching on, SDMMC D2/D3 are handed to UART2 m1 while
++	 * sdmmc_det reports no card. An SDIO device on the SDMMC controller
++	 * has no card detect, so 4-bit data transfers read back all ones.
++	 */
++	{ "uart2 auto switching", RK3308_GRF_SOC_CON13, FIELD_PREP_WM16_CONST(BIT(12), 0) },
++};
++
++static const struct rockchip_grf_info rk3308_grf __initconst = {
++	.values = rk3308_defaults,
++	.num_values = ARRAY_SIZE(rk3308_defaults),
++};
++
+ #define RK3328_GRF_SOC_CON4		0x410
+ 
+ static const struct rockchip_grf_value rk3328_defaults[] __initconst = {
+@@ -181,6 +197,9 @@ static const struct of_device_id rockchip_grf_dt_match[] __initconst = {
+ 	}, {
+ 		.compatible = "rockchip,rk3288-grf",
+ 		.data = (void *)&rk3288_grf,
++	}, {
++		.compatible = "rockchip,rk3308-grf",
++		.data = (void *)&rk3308_grf,
+ 	}, {
+ 		.compatible = "rockchip,rk3328-grf",
+ 		.data = (void *)&rk3328_grf,
