@@ -92,3 +92,30 @@ If Wi-Fi comes up, SSH in and grab `dmesg` (`sudo dmesg > ~/mainline-dmesg.txt`)
 To undo: `sudo dd if=~/recovery-stock.img of=/dev/disk/by-partlabel/recovery bs=1M conv=fsync`.
 
 A serial console is on UART3 (m1 pins) at 1,500,000 baud if you ever want one; it isn't needed for this test.
+
+## Making mainline the default
+
+Once mainline works from recovery, swap the two: stock goes into **recovery** as the fallback and
+mainline into **boot**. The image built with `--max-size 20971520` is the same file whether it's packed
+for 8 or 20 MB, as long as it's under 8 MB (the slim build is about 7.2 MB). Stock is proven in
+recovery before boot is touched, so until the last step a power cycle still comes up on stock.
+
+```
+# 1. back up stock boot and copy it off the printer
+sudo dd if=/dev/disk/by-partlabel/boot of=~/boot-stock.img bs=1M
+# 2. put stock into recovery, then check it boots from there (uname -r: 5.10.160)
+sudo dd if=~/boot-stock.img of=/dev/disk/by-partlabel/recovery bs=1M conv=fsync
+sudo systemctl reboot recovery
+# 3. back on stock: put mainline into boot and verify the write
+sudo dd if=~/recovery-mainline.img of=/dev/disk/by-partlabel/boot bs=1M conv=fsync
+sudo cmp -n $(stat -c%s ~/recovery-mainline.img) ~/recovery-mainline.img /dev/disk/by-partlabel/boot && echo OK
+```
+
+Power-cycle: it now comes up on mainline every time.
+
+- **Stock once:** `sudo systemctl reboot recovery`.
+- **Back to stock for good:** from stock (booted via recovery),
+  `sudo dd if=~/boot-stock.img of=/dev/disk/by-partlabel/boot bs=1M conv=fsync`.
+- **Mainline doesn't boot at all:** there's no way to ask for recovery without a running OS, so use the
+  serial console (Ctrl+C at power-on for the U-Boot prompt; not yet tried on this board) or rewrite boot
+  over USB with Rockchip's tools. Have a serial adapter ready before flashing a new kernel to boot.
