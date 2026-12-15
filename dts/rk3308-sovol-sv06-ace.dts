@@ -35,16 +35,16 @@
 		/* Vendor console was ttyFIQ0 on UART3 (m1 pins) at 1.5 Mbaud. */
 		stdout-path = "serial3:1500000n8";
 		/*
-		 * Bring-up: fbcon rotated (panel is mounted 180 degrees), every message on the
-		 * LCD and the DEBUG header (UART3, RX3/TX3), systemd unit status shown,
-		 * root shell on tty9 for a USB keyboard.
-		 * Optional without a serial adapter: add init=/usr/local/sbin/sv06-bootlog
-		 * (mainline/sv06-bootlog.sh) to save dmesg to the rootfs every 5 s.
-		 * Drop the debug options once the board boots cleanly.
-		 * The serial console comes last, so it is /dev/console: systemd status
-		 * and the emergency shell appear on the DEBUG header.
+		 * Boot messages on the LCD (fbcon rotated: the panel is mounted 180 degrees)
+		 * until the UI takes the framebuffer, and on the DEBUG header (UART3, RX3/TX3).
+		 * The serial console comes last, so it is /dev/console: systemd status and the
+		 * emergency shell appear on the DEBUG header.
+		 * Debugging: add ignore_loglevel (every message, driver chatter included) or
+		 * systemd.debug_shell (passwordless root shell on tty9), or
+		 * init=/usr/local/sbin/sv06-bootlog (mainline/sv06-bootlog.sh) to save dmesg to
+		 * the rootfs every 5 s without a serial adapter.
 		 */
-		bootargs = "earlycon console=tty0 console=ttyS3,1500000n8 root=PARTUUID=614e0000-0000-4b53-8000-1d28000054a9 rootfstype=ext4 rw rootwait fbcon=rotate:2 ignore_loglevel log_buf_len=4M systemd.show_status=1 systemd.log_target=kmsg systemd.debug_shell";
+		bootargs = "earlycon console=tty0 console=ttyS3,1500000n8 root=PARTUUID=614e0000-0000-4b53-8000-1d28000054a9 rootfstype=ext4 rw rootwait fbcon=rotate:2 loglevel=4 log_buf_len=1M systemd.show_status=auto";
 	};
 
 	backlight: backlight {
