@@ -1,0 +1,46 @@
+From: SV06 mainline <sv06@localhost>
+Subject: [PATCH] drm/rockchip: vop: honour the panel's pixel clock polarity on RGB
+
+The RGB output always sets rgb_dclk_pol = 1, which drives pixel data on the
+falling edge, and rockchip_rgb never passes the connector's bus flags to the
+CRTC state. A panel that samples on the falling edge (DRIVE_POSEDGE, from
+pixelclk-active = <1> in its timing) then latches data while it changes:
+large areas look right but 1-pixel detail breaks up, so text is unreadable.
+Seen on the RK3308B-S Sovol SV06 ACE with a 480x272 parallel panel; the
+vendor kernel honours pixelclk-active.
+
+Copy the bus flags in rockchip_rgb like the DSI and DP encoders do, and set
+rgb_dclk_pol from them, keeping 1 when the panel gives no polarity.
+
+---
+diff --git a/drivers/gpu/drm/rockchip/rockchip_drm_vop.c b/drivers/gpu/drm/rockchip/rockchip_drm_vop.c
+index 69e72727d..cfbc1f164 100644
+--- a/drivers/gpu/drm/rockchip/rockchip_drm_vop.c
++++ b/drivers/gpu/drm/rockchip/rockchip_drm_vop.c
+@@ -1407,7 +1407,13 @@ static void vop_crtc_atomic_enable(struct drm_crtc *crtc,
+ 
+ 	switch (s->output_type) {
+ 	case DRM_MODE_CONNECTOR_LVDS:
+-		VOP_REG_SET(vop, output, rgb_dclk_pol, 1);
++		/*
++		 * 1 drives pixel data on the falling edge. Panels that sample on
++		 * the falling edge (DRIVE_POSEDGE, pixelclk-active = <1>) need 0;
++		 * keep 1 when the panel doesn't say.
++		 */
++		VOP_REG_SET(vop, output, rgb_dclk_pol,
++			    !(s->bus_flags & DRM_BUS_FLAG_PIXDATA_DRIVE_POSEDGE));
+ 		VOP_REG_SET(vop, output, rgb_pin_pol, pin_pol);
+ 		VOP_REG_SET(vop, output, rgb_en, 1);
+ 		break;
+diff --git a/drivers/gpu/drm/rockchip/rockchip_rgb.c b/drivers/gpu/drm/rockchip/rockchip_rgb.c
+index 319a24f46..a46da76d4 100644
+--- a/drivers/gpu/drm/rockchip/rockchip_rgb.c
++++ b/drivers/gpu/drm/rockchip/rockchip_rgb.c
+@@ -60,6 +60,7 @@ rockchip_rgb_encoder_atomic_check(struct drm_encoder *encoder,
+ 	}
+ 
+ 	s->output_type = DRM_MODE_CONNECTOR_LVDS;
++	s->bus_flags = info->bus_flags;
+ 
+ 	return 0;
+ }

@@ -13,7 +13,9 @@ Everything here is built from mainline plus the device tree shipped in the facto
 | `mkbootimg_rk.py` | Packs a boot image the vendor U-Boot accepts (`--selftest` rebuilds the factory one byte for byte) |
 | `patches/kernel/` | Kernel patches, applied by `build.sh` (skipped if already applied) |
 | `debug.config` | Extra debug options, merged only with `SV06_DEBUG=1` |
+| `slim.config` | Turns off drivers the board can't use, so the image fits the 8 MB boot partition |
 | `tools/regdump.py` | Read-only GRF/CRU register dump, for diffing stock against mainline |
+| `tools/uart2sw.py`, `tools/vopdclk.py` | Live checks for the fixes in patches 0004 and 0006 |
 
 ## Status
 
@@ -25,18 +27,23 @@ Tested on **v7.4-rc7**, booted from the recovery partition:
   - Touch: GT911. Mainline needs reset `GPIO_ACTIVE_HIGH`; the vendor's ACTIVE_LOW holds the chip in reset.
   - Thermal: patch 0001 adds an RK3308B-S tsadc table.
   - Legacy sysfs `gpio67`, which the stock UI uses. Patch 0002 gives each GPIO bank a fixed base.
-  - USB, eMMC, and Klipper's MCU link.
-- **Fixed:** the intermittent early-boot crash (WARN in `expire_timers`, then a write to rodata). It hit
-  about half of boots on both 7.3.9 and 7.4. Cause: the inno-usb2 PHY freed its OTG work with the timer
-  still armed after a failed probe. Patch 0003 fixes it; verified with `DEBUG_OBJECTS_FREE` over several
-  boots.
-- **Broken:**
-  - RTL8189FS Wi-Fi: the card enumerates and CMD52 works, but every CMD53 reads `0xffffffff`.
-  - The stock `mksclient` segfaults shortly after its WebSocket connects.
+  - USB, eMMC, Klipper's MCU link, and `/dev/spidev1.0` for Klipper's `rpi` MCU (accelerometer). Patch
+    0005 lets spidev bind the vendor's `rockchip,spidev` compatible.
+  - RTL8189FS Wi-Fi (out-of-tree driver, built by `build.sh`).
+  - The stock `mksclient` UI.
+- **Fixed:**
+  - Intermittent early-boot crash (WARN in `expire_timers`, then a write to rodata) on about half of
+    boots. The inno-usb2 PHY freed its OTG work with the timer still armed after a failed probe.
+    Patch 0003.
+  - Wi-Fi CMD53 reading `0xffffffff`: the RK3308 GRF hands the SD card's D2/D3 pins to UART2 when no
+    card is detected. Patch 0004 turns that off, as the vendor kernel does.
+  - Unreadable text on the LCD: the VOP drove pixel data on the edge the panel samples on. Patch 0006
+    takes the clock polarity from the panel's `pixelclk-active`.
 - **Limits:**
   - No CPU frequency scaling (no RK3308B-S OPP table).
   - eMMC runs in high-speed mode only.
-  - The kernel is about 11.7 MB: it fits recovery (20 MB) but not boot (8 MB).
+  - `slim.config` (merged by default; `SV06_SLIM=0` to skip) drops drivers this board can't use. The
+    image is about 7.2 MB, so it fits the 8 MB boot partition as well as recovery.
 
 ## Building (WSL)
 
