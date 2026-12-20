@@ -1,0 +1,18 @@
+#!/bin/sh
+# Grow the root partition to the end of its disk, then the filesystem to fill it.
+# The image ships just big enough for its contents; this runs at boot and does
+# nothing once there is no free space left after the partition.
+set -eu
+mm=$(mountpoint -d /)
+sys=/sys/dev/block/$mm
+[ -e "$sys/partition" ] || { echo "root is not on a partition; nothing to grow"; exit 0; }
+part=/dev/$(basename "$(readlink -f "$sys")")
+disk=/dev/$(basename "$(readlink -f "$sys/..")")
+num=$(cat "$sys/partition")
+rc=0; out=$(growpart "$disk" "$num" 2>&1) || rc=$?
+case $rc in
+0) echo "$out" ;;
+1) exit 0 ;;                        # NOCHANGE: already fills the disk
+*) echo "$out" >&2; exit 1 ;;
+esac
+resize2fs "$part"

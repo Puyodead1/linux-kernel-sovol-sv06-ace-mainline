@@ -35,8 +35,9 @@ reinstall them with their own installers.
   new IP address.
 - **Wi-Fi**: `wpa_supplicant@wlan0` with the same config file as stock
   (`/etc/wpa_supplicant/wpa_supplicant-wlan0.conf`, which the UI edits), DHCP from systemd-networkd.
-- **First boot** generates SSH host keys and the machine id, grows the filesystem to fill its
-  partition, and `sv06-mcu-id` writes the toolhead board's serial into `MCU_ID.cfg`.
+- **First boot** generates SSH host keys and the machine id, `sv06-growroot` grows the root
+  partition and filesystem to fill the disk, and `sv06-mcu-id` writes the toolhead board's serial
+  into `MCU_ID.cfg`.
 - **Wi-Fi MAC**: the chip's real address. Stock made one up, so your router will see a new device and
   may hand out a different IP.
 - **USB sticks** (FAT32, exFAT or ext4) mount at `printer_data/gcodes/sda1` as on stock, through

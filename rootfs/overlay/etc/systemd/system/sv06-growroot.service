@@ -1,0 +1,10 @@
+[Unit]
+Description=Grow the root partition and filesystem to fill the disk
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sv06-growroot
+
+[Install]
+WantedBy=multi-user.target

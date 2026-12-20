@@ -26,7 +26,7 @@ fi
 PKGS="systemd-sysv udev dbus kmod systemd-resolved systemd-timesyncd polkitd
  wpasupplicant iw wireless-regdb openssh-server sudo nginx avahi-daemon libnss-mdns
  ca-certificates curl wget git unzip rsync less nano procps psmisc iproute2 iputils-ping
- locales tzdata usbutils v4l-utils e2fsprogs logrotate
+ locales tzdata usbutils v4l-utils e2fsprogs logrotate cloud-guest-utils fdisk
  python3 python3-venv python3-dev build-essential libffi-dev libcurl4 zlib1g-dev libjpeg-dev
  libsodium-dev liblmdb-dev libopenjp2-7 ffmpeg
  libevent-dev libbsd-dev pkgconf"
@@ -42,7 +42,7 @@ $CP "$MKSCLIENT" "$STAGE/mksclient"
 $CP "$SOVOL_DATA/access" "$SOVOL_DATA/config" "$STAGE/sovol/"
 $CP "$HERE/overlay" "$STAGE/overlay"
 chmod 755 "$STAGE/overlay/usr/local/sbin/sv06-mcu-id" "$STAGE/overlay/usr/local/sbin/sv06-automount" \
-	"$STAGE/overlay/usr/local/sbin/sv06-mcu-update"
+	"$STAGE/overlay/usr/local/sbin/sv06-mcu-update" "$STAGE/overlay/usr/local/sbin/sv06-growroot"
 chmod 440 "$STAGE/overlay/etc/sudoers.d/sovol"
 # per-unit state that mustn't ship: the toolhead serial is filled in at boot
 sed -i 's|^serial:.*|serial:|' "$STAGE/sovol/config/MCU_ID.cfg" 2>/dev/null || true

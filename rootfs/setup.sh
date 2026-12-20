@@ -163,7 +163,7 @@ chown sovol:sovol $H/printer_data/systemd/crowsnest.env $H/printer_data/config/m
 
 log services
 systemctl enable systemd-networkd systemd-resolved systemd-timesyncd wpa_supplicant@wlan0 \
-	ssh sv06-ssh-keygen avahi-daemon nginx \
+	ssh sv06-ssh-keygen sv06-growroot avahi-daemon nginx \
 	sv06-mcu-update sv06-mcu-id klipper-mcu klipper moonraker moonraker-obico makerbase-client \
 	crowsnest >/dev/null 2>&1
 systemctl disable wpa_supplicant >/dev/null 2>&1 || true
