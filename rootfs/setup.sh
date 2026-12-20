@@ -45,6 +45,11 @@ cp -a $IN/sovol/access $H/access
 # FactoryConfig/ over the config, so it gets the same file.
 install -m 644 $IN/printer.cfg $H/printer_data/config/printer.cfg
 install -m 644 $IN/printer.cfg $H/access/FactoryConfig/printer.cfg
+# END_PRINT and CANCEL_PRINT reset the Z offset with MOVE=1 after M84, which
+# fails ("Must home axis first") whenever Z was adjusted during the print.
+sed -i 's/SET_GCODE_OFFSET Z=0 MOVE=1/SET_GCODE_OFFSET Z=0/' \
+	$H/printer_data/config/Macro.cfg $H/access/FactoryConfig/Macro.cfg
+grep -q 'SET_GCODE_OFFSET Z=0 MOVE=1' $H/printer_data/config/Macro.cfg && { echo "Macro.cfg patch failed" >&2; exit 1; }
 install -m 755 $IN/mksclient $H/printer_data/build/mksclient
 install -m 755 $IN/start.sh $H/printer_data/start.sh
 cat > $H/printer_data/systemd/klipper.env <<'EOF'
