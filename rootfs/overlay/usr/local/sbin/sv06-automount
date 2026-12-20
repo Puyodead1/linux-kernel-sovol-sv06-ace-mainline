@@ -1,0 +1,48 @@
+#!/bin/sh
+# Mount a USB stick at ~/printer_data/gcodes/sda1, which is where the screen
+# and Moonraker look for it, and unmount it when it is pulled. Replaces Sovol's
+# makerbase-automount; the unit keeps that name because mksclient calls it.
+# Called as: sv06-automount <kernel name>, e.g. sda1
+set -u
+
+dev=/dev/${1##*/}
+mnt=/home/sovol/printer_data/gcodes/sda1
+
+if [ ! -b "$dev" ]; then
+	# Stick pulled: drop its mount if it was ours.
+	if mountpoint -q "$mnt" && [ "$(findmnt -rn -o SOURCE "$mnt")" = "$dev" ]; then
+		umount -l "$mnt" && rmdir "$mnt" && echo "$dev removed, unmounted $mnt"
+	fi
+	exit 0
+fi
+
+# Already mounted somewhere (e.g. the root filesystem when booting from USB).
+if findmnt -rn -S "$dev" >/dev/null; then
+	echo "$dev is already mounted, leaving it alone"
+	exit 0
+fi
+if mountpoint -q "$mnt"; then
+	echo "$mnt already holds $(findmnt -rn -o SOURCE "$mnt"), ignoring $dev"
+	exit 0
+fi
+
+type=$(blkid -o value -s TYPE "$dev")
+uid=$(id -u sovol)
+gid=$(id -g sovol)
+case "$type" in
+vfat | exfat) opts="noatime,uid=$uid,gid=$gid,dmask=022,fmask=133,iocharset=utf8" ;;
+ext2 | ext3 | ext4) opts="noatime" ;;
+"") exit 0 ;;
+*)
+	echo "$dev: $type is not supported, use FAT32 or exFAT"
+	exit 0
+	;;
+esac
+
+mkdir -p "$mnt"
+if mount -t "$type" -o "$opts" "$dev" "$mnt"; then
+	echo "mounted $dev ($type) at $mnt"
+else
+	rmdir "$mnt"
+	exit 1
+fi

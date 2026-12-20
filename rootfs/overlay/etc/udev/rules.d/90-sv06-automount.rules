@@ -1,0 +1,3 @@
+# USB sticks: mount on insert, unmount on removal (see /usr/local/sbin/sv06-automount)
+ACTION=="add", SUBSYSTEM=="block", KERNEL=="sd[a-z]*", ENV{ID_FS_USAGE}=="filesystem", RUN+="/usr/bin/systemctl --no-block restart makerbase-automount@%k.service"
+ACTION=="remove", SUBSYSTEM=="block", KERNEL=="sd[a-z]*", RUN+="/usr/bin/systemctl --no-block restart makerbase-automount@%k.service"

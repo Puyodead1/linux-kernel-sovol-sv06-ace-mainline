@@ -1,0 +1,20 @@
+[Unit]
+Description=crowsnest - Multi Webcam/Streamer Control Daemon
+Documentation=https://github.com/mainsail-crew/crowsnest
+After=udev.service network-online.target nss-lookup.target
+Wants=udev.service network-online.target
+StartLimitBurst=3
+StartLimitIntervalSec=180
+
+[Service]
+Type=simple
+User=sovol
+RemainAfterExit=Yes
+WorkingDirectory=/home/sovol/crowsnest
+EnvironmentFile=/home/sovol/printer_data/systemd/crowsnest.env
+ExecStart=/home/sovol/crowsnest-env/bin/python3 $CROWSNEST_ARGS
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

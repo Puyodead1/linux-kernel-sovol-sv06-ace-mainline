@@ -1,0 +1,10 @@
+/home/sovol/printer_data/logs/crowsnest.log {
+	rotate 3
+	missingok
+	notifempty
+	copy
+	daily
+	dateext
+	dateformat .%Y-%m-%d
+	maxsize 4M
+}

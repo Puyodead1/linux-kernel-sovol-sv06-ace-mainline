@@ -1,0 +1,12 @@
+[Unit]
+Description=Point MCU_ID.cfg at this printer's toolhead board
+After=systemd-udev-settle.service
+Before=klipper.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sv06-mcu-id
+TimeoutStartSec=45
+
+[Install]
+WantedBy=multi-user.target

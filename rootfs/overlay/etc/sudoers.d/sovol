@@ -1,0 +1,2 @@
+# As on stock firmware: the UI and Moonraker run privileged commands through sudo.
+sovol ALL=(ALL) NOPASSWD: ALL

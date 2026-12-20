@@ -1,0 +1,14 @@
+[Unit]
+Description=Flash the mainboard and toolhead with this image's Klipper firmware if they differ
+After=systemd-udev-settle.service
+Before=sv06-mcu-id.service klipper.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sv06-mcu-update
+TimeoutStartSec=480
+# Klipper only orders itself after this unit, so it starts even if an update fails
+# (and then reports the board it can't use); the failure shows in systemctl --failed.
+
+[Install]
+WantedBy=multi-user.target

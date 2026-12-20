@@ -1,0 +1,14 @@
+[Unit]
+Description=MakerbaseClient
+After=moonraker.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=1
+ExecStart=bash /home/sovol/printer_data/start.sh
+SyslogIdentifier=mksclient
+
+[Install]
+WantedBy=multi-user.target

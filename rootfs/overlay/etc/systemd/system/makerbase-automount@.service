@@ -1,0 +1,6 @@
+[Unit]
+Description=Mount USB stick %I for printing
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sv06-automount %I

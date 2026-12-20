@@ -1,0 +1,117 @@
+#!/home/sovol/klippy-env/bin/python3
+"""Bring the mainboard and toolhead firmware in line with the Klipper in this image.
+
+Runs at boot before Klipper. Each board is asked for its firmware version; a board
+running anything else (Sovol's firmware, an older build) is flashed with the image
+built alongside this Klipper, from /usr/local/share/sv06/firmware. A board found
+waiting in its bootloader (an interrupted flash) is flashed too.
+"""
+import os, sys, time
+sys.path.insert(0, "/usr/local/lib/sv06")
+import mksflash
+from mksflash import FlashError, log
+
+FW = "/usr/local/share/sv06/firmware"
+MAIN_PORT = "/dev/ttyS1"
+
+def shipped(board):
+    with open(os.path.join(FW, board + ".version")) as f:
+        version = f.read().strip()
+    with open(os.path.join(FW, board + ".bin"), "rb") as f:
+        return version, f.read()
+
+def wait_main(window=90):
+    """Early in boot the mainboard can stay silent for a while; keep asking."""
+    t0 = time.monotonic()
+    while True:
+        d = mksflash.identify(MAIN_PORT)
+        waited = time.monotonic() - t0
+        if d is not None:
+            if waited > 1:
+                log(f"mainboard: answered after {waited:.0f}s")
+            return d
+        if waited > window:
+            return None
+        time.sleep(2)
+
+def update_main():
+    want, img = shipped("main")
+    d = wait_main()
+    if d is not None:
+        if d.get("version") == want:
+            log("mainboard: up to date,", want)
+            return True
+        mcu = d.get("config", {}).get("MCU")
+        if mcu != "stm32f407xx":
+            log(f"mainboard: reports MCU {mcu}, not stm32f407xx; leaving it alone")
+            return False
+        log(f"mainboard: {d.get('version')} -> {want}")
+    else:
+        log("mainboard: no Klipper answer; looking for a waiting bootloader")
+    mksflash.flash_main(img, MAIN_PORT)
+    time.sleep(1)
+    d = mksflash.identify(MAIN_PORT)
+    ok = d is not None and d.get("version") == want
+    log("mainboard:", "now running " + want if ok else "flashed, but it doesn't report the new version")
+    return ok
+
+def update_toolhead():
+    want, img = shipped("toolhead")
+    port = None
+    for _ in range(40):                            # USB can take a moment at boot
+        port = mksflash.toolhead_port()
+        if port or mksflash.find_usb(mksflash.BL_VIDPID):
+            break
+        time.sleep(0.5)
+    if port is None:
+        if mksflash.find_usb(mksflash.BL_VIDPID):
+            log("toolhead: sitting in its bootloader; flashing", want)
+            mksflash.flash_toolhead(img, wait=5.0)
+        else:
+            log("toolhead: not found")
+            return False
+    else:
+        d = mksflash.identify(port)
+        if d is None:
+            log("toolhead: no Klipper answer on", port)
+            return False
+        if d.get("version") == want:
+            log("toolhead: up to date,", want)
+            return True
+        mcu = d.get("config", {}).get("MCU")
+        if mcu != "stm32f103xe":
+            log(f"toolhead: reports MCU {mcu}, not stm32f103xe; leaving it alone")
+            return False
+        log(f"toolhead: {d.get('version')} -> {want}")
+        mksflash.flash_toolhead(img, port)
+    for _ in range(40):
+        port = mksflash.toolhead_port()
+        if port:
+            break
+        time.sleep(0.5)
+    time.sleep(0.5)
+    d = mksflash.identify(port) if port else None
+    ok = d is not None and d.get("version") == want
+    log("toolhead:", "now running " + want if ok else "flashed, but it doesn't report the new version")
+    return ok
+
+def main():
+    ok = True
+    for name, fn in (("mainboard", update_main), ("toolhead", update_toolhead)):
+        for attempt in (1, 2):
+            try:
+                if fn():
+                    break
+                ok = False
+                break
+            except (FlashError, OSError) as e:
+                log(f"{name}: {e}")
+                if attempt == 2:
+                    ok = False
+                else:
+                    time.sleep(3)
+    # Klipper starts either way and reports any board it can't use.
+    sys.exit(0 if ok else 1)
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,13 @@
+# Upstream Klipper's scripts/klippy-requirements.txt for Python 3.12+, except
+# Jinja2/markupsafe: its 2.11.3/1.1.1 pins don't build on Python 3.13 (Debian 13).
+greenlet==3.3.2
+cffi==2.1.1
+Jinja2==3.1.4
+markupsafe==2.1.5
+pyserial==3.4
+python-can==3.3.4
+setuptools==78.1.1
+msgspec==0.19.0
+# Not in upstream's list, but used: SHAPER_CALIBRATE (the screen's input shaper
+# button) and load_cell_probe's tap interpolation need numpy.
+numpy

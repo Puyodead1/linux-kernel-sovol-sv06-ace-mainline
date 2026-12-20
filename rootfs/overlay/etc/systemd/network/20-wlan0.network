@@ -1,0 +1,11 @@
+[Match]
+Name=wlan0
+
+[Network]
+DHCP=yes
+MulticastDNS=no
+IPv6PrivacyExtensions=yes
+
+[DHCPv4]
+# same hostname the router saw under stock firmware
+SendHostname=yes

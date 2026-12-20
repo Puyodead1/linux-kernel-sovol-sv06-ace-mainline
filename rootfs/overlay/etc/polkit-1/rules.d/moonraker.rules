@@ -1,0 +1,10 @@
+// Moonraker (user sovol) may restart services, reboot and shut down, as its own installer allows.
+polkit.addRule(function(action, subject) {
+    if ((action.id.startsWith("org.freedesktop.systemd1.") ||
+         action.id.startsWith("org.freedesktop.login1.power-off") ||
+         action.id.startsWith("org.freedesktop.login1.reboot") ||
+         action.id.startsWith("org.freedesktop.packagekit.")) &&
+        subject.user == "sovol") {
+        return polkit.Result.YES;
+    }
+});
