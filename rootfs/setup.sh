@@ -47,9 +47,22 @@ install -m 644 $IN/printer.cfg $H/printer_data/config/printer.cfg
 install -m 644 $IN/printer.cfg $H/access/FactoryConfig/printer.cfg
 # END_PRINT and CANCEL_PRINT reset the Z offset with MOVE=1 after M84, which
 # fails ("Must home axis first") whenever Z was adjusted during the print.
-sed -i 's/SET_GCODE_OFFSET Z=0 MOVE=1/SET_GCODE_OFFSET Z=0/' \
+# CLEAN_NOZZLE drops to Z0.3 over the back edge of the plate (with the mesh
+# cleared and a purge blob on the nozzle) before sliding into the brush, which
+# scrapes the plate. Stay at Z1 over the plate and descend while entering the brush.
+# It also lowers to Z0 at Y222 (on the plate) before moving back to the purge
+# spot at Y230: move back first, then lower.
+sed -i -e 's/SET_GCODE_OFFSET Z=0 MOVE=1/SET_GCODE_OFFSET Z=0/' \
+	-e '/^    G1 X160 F15000$/{n;N;s/^\(    G1 Z0\)\n\(    G1 Y230 F15000\)$/\2\n\1/}' \
+	-e 's/G1 X50 Y220 Z0.3 F9000/G1 X50 Y220 Z1 F9000/' \
+	-e 's/G1 X25 Y220 Z0.3$/G1 X25 Y220 Z1/' \
+	-e 's/G1 Y231 F3000/G1 Y231 Z0.3 F3000/' \
 	$H/printer_data/config/Macro.cfg $H/access/FactoryConfig/Macro.cfg
-grep -q 'SET_GCODE_OFFSET Z=0 MOVE=1' $H/printer_data/config/Macro.cfg && { echo "Macro.cfg patch failed" >&2; exit 1; }
+for f in $H/printer_data/config/Macro.cfg $H/access/FactoryConfig/Macro.cfg; do
+	grep -qE 'SET_GCODE_OFFSET Z=0 MOVE=1|Y220 Z0\.3' $f && { echo "$f patch failed" >&2; exit 1; }
+	[ "$(grep -c 'G1 Y231 Z0.3 F3000' $f)" = 2 ] || { echo "$f patch failed" >&2; exit 1; }
+	grep -A1 '^    G1 Y230 F15000$' $f | grep -q '^    G1 Z0$' || { echo "$f patch failed" >&2; exit 1; }
+done
 install -m 755 $IN/mksclient $H/printer_data/build/mksclient
 install -m 755 $IN/start.sh $H/printer_data/start.sh
 cat > $H/printer_data/systemd/klipper.env <<'EOF'
