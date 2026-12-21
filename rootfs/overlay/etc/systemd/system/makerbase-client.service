@@ -7,6 +7,10 @@ StartLimitIntervalSec=0
 Type=simple
 Restart=always
 RestartSec=1
+# Boot messages show on the LCD (console=tty0 in the DTB) until the UI starts; then
+# detach the text console from the framebuffer so kernel and getty text can't draw
+# over the UI, as HelixScreen's service does.
+ExecStartPre=-/bin/sh -c 'for f in /sys/class/vtconsole/vtcon*/bind; do echo 0 > "$$f" 2>/dev/null; done; true'
 ExecStart=bash /home/sovol/printer_data/start.sh
 SyslogIdentifier=mksclient
 
