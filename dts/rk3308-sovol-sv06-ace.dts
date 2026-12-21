@@ -35,16 +35,16 @@
 		/* Vendor console was ttyFIQ0 on UART3 (m1 pins) at 1.5 Mbaud. */
 		stdout-path = "serial3:1500000n8";
 		/*
-		 * Boot messages on the LCD (fbcon rotated: the panel is mounted 180 degrees)
-		 * until the UI takes the framebuffer, and on the DEBUG header (UART3, RX3/TX3).
-		 * The serial console comes last, so it is /dev/console: systemd status and the
-		 * emergency shell appear on the DEBUG header.
-		 * Debugging: add ignore_loglevel (every message, driver chatter included) or
-		 * systemd.debug_shell (passwordless root shell on tty9), or
+		 * Console on the DEBUG header only (UART3, RX3/TX3), as on stock: kernel and
+		 * systemd text on the LCD would draw over the UI. No cursor on the LCD either.
+		 * Debugging: add console=tty0 before the serial console for boot messages on
+		 * the LCD (fbcon=rotate:2 already turns them the right way up: the panel is
+		 * mounted 180 degrees), ignore_loglevel (every message, driver chatter
+		 * included), systemd.debug_shell (passwordless root shell on tty9), or
 		 * init=/usr/local/sbin/sv06-bootlog (mainline/sv06-bootlog.sh) to save dmesg to
 		 * the rootfs every 5 s without a serial adapter.
 		 */
-		bootargs = "earlycon console=tty0 console=ttyS3,1500000n8 root=PARTUUID=614e0000-0000-4b53-8000-1d28000054a9 rootfstype=ext4 rw rootwait fbcon=rotate:2 loglevel=4 log_buf_len=1M systemd.show_status=auto";
+		bootargs = "earlycon console=ttyS3,1500000n8 root=PARTUUID=614e0000-0000-4b53-8000-1d28000054a9 rootfstype=ext4 rw rootwait fbcon=rotate:2 vt.global_cursor_default=0 loglevel=4 log_buf_len=1M systemd.show_status=auto";
 	};
 
 	backlight: backlight {
