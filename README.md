@@ -26,7 +26,9 @@ Tested on **v7.4-rc7**, booted from the recovery partition:
     everything mainline touches.
   - Touch: GT911. Mainline needs reset `GPIO_ACTIVE_HIGH`; the vendor's ACTIVE_LOW holds the chip in reset.
   - Thermal: patch 0001 adds an RK3308B-S tsadc table.
-  - Legacy sysfs `gpio67`, which the stock UI uses. Patch 0002 gives each GPIO bank a fixed base.
+  - Legacy sysfs `gpio67`, which the stock UI used for the light. Patch 0002 gives each GPIO bank a fixed base.
+  - The v1 GPIO chardev ABI (`CONFIG_GPIO_CDEV_V1`), which Klipper's host MCU needs for the light,
+    `[output_pin caselight]` on `rpi:gpiochip2/gpio3`.
   - USB, eMMC, Klipper's MCU link, and `/dev/spidev1.0` for Klipper's `rpi` MCU (accelerometer). Patch
     0005 lets spidev bind the vendor's `rockchip,spidev` compatible.
   - RTL8189FS Wi-Fi (out-of-tree driver, built by `build.sh`).
