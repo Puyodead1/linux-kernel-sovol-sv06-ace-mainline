@@ -1,0 +1,61 @@
+#!/bin/sh
+# Install (or update) HelixScreen in place of the stock screen, then fix what its
+# installer gets wrong on this image. Run as sovol:
+#   sv06-install-helixscreen            install or update
+#   sv06-install-helixscreen --uninstall
+# Other arguments go to HelixScreen's installer (see --help there).
+#
+# Its installer detects the SV06 ACE by the stock UI binary and then:
+#  - seeds a touch calibration made for Sovol's 5.10 kernel (x1.66, x1.76), which
+#    pushes most taps off the screen with this kernel's 0..479 x 0..271 touch range;
+#  - appends [include helixscreen/sovol_sv06_ace.cfg] to the end of printer.cfg,
+#    after the SAVE_CONFIG block, so Klipper drops the whole saved calibration
+#    ("autosave state corrupted": no probe z_offset, PID, mesh or input shaper).
+#    That file only defines the light as [output_pin cameralight], which
+#    printer.cfg already has as caselight. The installer skips the append when the
+#    include text is anywhere in printer.cfg, so printer.cfg carries it commented.
+set -eu
+H=/home/sovol
+CFG=$H/printer_data/config
+SETTINGS=$CFG/helixscreen/settings.json
+URL=https://releases.helixscreen.org/install.sh
+
+[ "$(id -un)" = sovol ] || { echo "run as sovol (not with sudo)" >&2; exit 1; }
+
+if ! grep -qF '[include helixscreen/sovol_sv06_ace.cfg]' $CFG/printer.cfg; then
+	# a printer.cfg from before this script: put the guard above SAVE_CONFIG
+	python3 - $CFG/printer.cfg <<'EOF'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+m = '#*# <---------------------- SAVE_CONFIG ---------------------->'
+guard = ('# HelixScreen: its installer skips this include while the line is here; the\n'
+         '# light it defines is [output_pin caselight].\n'
+         '#[include helixscreen/sovol_sv06_ace.cfg]\n\n')
+i = s.find(m)
+s = s[:i] + guard + s[i:] if i >= 0 else s + '\n' + guard
+open(p, 'w').write(s)
+EOF
+	echo "printer.cfg: added the HelixScreen include guard"
+fi
+
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+curl -fsSL -o "$T/install.sh" "$URL"
+sh "$T/install.sh" "$@"
+
+case " $* " in *" --uninstall "*|*" --dry-run "*|*" --help "*) exit 0 ;; esac
+[ -f "$SETTINGS" ] || exit 0
+
+# Panel mounted 180 degrees; drop the seeded calibration (touch is exact here).
+sudo systemctl stop helixscreen
+python3 - "$SETTINGS" <<'EOF'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p))
+d.setdefault('display', {})['rotate'] = 180
+d.get('input', {}).pop('calibration', None)
+json.dump(d, open(p, 'w'), indent=2)
+EOF
+sudo systemctl start helixscreen
+echo "HelixScreen: rotated 180, seeded touch calibration removed"

@@ -30,9 +30,17 @@ chmod 755 $H                      # nginx (www-data) serves ~/mainsail
 passwd -l root >/dev/null
 
 log kernel modules
-mkdir -p /lib/modules
-tar -C /lib/modules -xzf $IN/modules.tar.gz
-for v in /lib/modules/*/; do depmod -a "$(basename "$v")"; done
+# build-wifi.sh's archive holds only <release>/. /lib is a symlink to usr/lib here
+# (merged /usr): an archive with a top-level lib/ extracted at / replaces that
+# link with a directory, and every program then fails to find its loader. The
+# Wi-Fi driver (updates/8189fs.ko) is the only network on this board.
+tar -tzf $IN/modules.tar.gz | grep -qvE '^[^/]+-sv06[^/]*(/|$)' &&
+	{ echo "modules.tar.gz: entries outside <release>/; use build-wifi.sh's archive" >&2; exit 1; }
+tar -tzf $IN/modules.tar.gz | grep -qE '^[^/]+/updates/8189fs\.ko$' ||
+	{ echo "modules.tar.gz: no updates/8189fs.ko; run build-wifi.sh" >&2; exit 1; }
+mkdir -p /usr/lib/modules
+tar -C /usr/lib/modules -xzf $IN/modules.tar.gz
+for v in /usr/lib/modules/*/; do depmod -a "$(basename "$v")"; done
 
 log printer_data
 as_sovol mkdir -p $H/printer_data/config $H/printer_data/logs $H/printer_data/gcodes \

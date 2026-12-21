@@ -45,6 +45,14 @@ reinstall them with their own installers.
 - **Webcam**: crowsnest v5 (stock had v4) with ustreamer built from source, since Debian's is too old.
   Sovol's camera settings carried over to v5's `crowsnest.conf`, plus a `[webcam sv06]` entry in
   `moonraker.conf` so Mainsail shows it.
+- **Light**: a Klipper pin, `[output_pin caselight]`, with `LIGHT_ON`, `LIGHT_OFF` and `LIGHT_TOGGLE`;
+  Mainsail shows it as a switch, and the stock UI's light button sends `SET_PIN` for it.
+- **HelixScreen** (optional): `sv06-install-helixscreen`, as `sovol`, runs HelixScreen's installer
+  (which disables the stock UI) and then rotates it to match the panel and removes the touch
+  calibration it seeds for Sovol's kernel, which leaves most of the screen untouchable here.
+  `printer.cfg` carries a commented `[include helixscreen/sovol_sv06_ace.cfg]`: the installer
+  otherwise appends that include after the `SAVE_CONFIG` block, and Klipper then ignores the saved
+  calibration. `sv06-install-helixscreen --uninstall` brings the stock UI back.
 - **Gone**: X11/lightdm, PulseAudio, VPN daemons, Rockchip BSP helpers, Sovol's made-up MAC, apt's
   automatic upgrades.
 - **Login**: user `sovol`, password `sovol` (`SV06_PASSWORD` at build time). Change it.

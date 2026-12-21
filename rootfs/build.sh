@@ -42,7 +42,8 @@ $CP "$MKSCLIENT" "$STAGE/mksclient"
 $CP "$SOVOL_DATA/access" "$SOVOL_DATA/config" "$STAGE/sovol/"
 $CP "$HERE/overlay" "$STAGE/overlay"
 chmod 755 "$STAGE/overlay/usr/local/sbin/sv06-mcu-id" "$STAGE/overlay/usr/local/sbin/sv06-automount" \
-	"$STAGE/overlay/usr/local/sbin/sv06-mcu-update" "$STAGE/overlay/usr/local/sbin/sv06-growroot"
+	"$STAGE/overlay/usr/local/sbin/sv06-mcu-update" "$STAGE/overlay/usr/local/sbin/sv06-growroot" \
+	"$STAGE/overlay/usr/local/bin/sv06-install-helixscreen"
 chmod 440 "$STAGE/overlay/etc/sudoers.d/sovol"
 # per-unit state that mustn't ship: the toolhead serial is filled in at boot
 sed -i 's|^serial:.*|serial:|' "$STAGE/sovol/config/MCU_ID.cfg" 2>/dev/null || true
