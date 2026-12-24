@@ -41,7 +41,8 @@ reinstall them with their own installers.
 - **Wi-Fi MAC**: the chip's real address. Stock made one up, so your router will see a new device and
   may hand out a different IP.
 - **USB sticks** (FAT32, exFAT or ext4) mount at `printer_data/gcodes/sda1` as on stock, through
-  `sv06-automount` instead of Sovol's `makerbase-automount` script.
+  `sv06-automount` instead of Sovol's `makerbase-automount` script. A stick holding a Linux system,
+  such as the rescue stick, is left unmounted.
 - **Webcam**: crowsnest v5 (stock had v4) with ustreamer built from source, since Debian's is too old.
   Sovol's camera settings carried over to v5's `crowsnest.conf`, plus a `[webcam sv06]` entry in
   `moonraker.conf` so Mainsail shows it.

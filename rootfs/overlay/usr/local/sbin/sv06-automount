@@ -39,6 +39,25 @@ ext2 | ext3 | ext4) opts="noatime" ;;
 	;;
 esac
 
+# A stick holding a whole system, such as the rescue stick the recovery partition
+# boots, is not for prints: Moonraker would index every file on it.
+case "$type" in ext*)
+	t=$(mktemp -d)
+	if mount -t "$type" -o ro,noload "$dev" "$t" 2>/dev/null; then
+		sys=0
+		[ -e "$t/etc/os-release" ] || [ -e "$t/usr/lib/os-release" ] && sys=1
+		umount "$t"
+		rmdir "$t"
+		if [ $sys = 1 ]; then
+			echo "$dev holds a Linux system, not mounting it"
+			exit 0
+		fi
+	else
+		rmdir "$t"
+	fi
+	;;
+esac
+
 mkdir -p "$mnt"
 if mount -t "$type" -o "$opts" "$dev" "$mnt"; then
 	echo "mounted $dev ($type) at $mnt"
